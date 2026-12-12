@@ -16,6 +16,35 @@ namespace STGTieredBuildAndRepair
 {
     public partial class NanobotSystem
     {
+        // FIX-PUSH: components needed by current weld targets must not be pushed
+        // back to containers by PushComponentImmediately. Recomputed once per push cycle.
+        private readonly HashSet<string> _PushNeededComponents = new HashSet<string>();
+        private const int PushNeededScanCap = 16;
+
+        private void ComputePushNeededComponents()
+        {
+            _PushNeededComponents.Clear();
+            lock (State.PossibleWeldTargets)
+            {
+                int checkedCount = 0;
+                foreach (var targetData in State.PossibleWeldTargets)
+                {
+                    if (checkedCount >= PushNeededScanCap) break;
+                    var block = targetData.Block;
+                    if (block == null || targetData.Ignore) continue;
+                    checkedCount++;
+                    try
+                    {
+                        block.GetMissingComponents(_TempMissingComponents, IntegrityLevel.Complete);
+                    }
+                    catch { continue; }
+                    foreach (var kv in _TempMissingComponents)
+                        _PushNeededComponents.Add(kv.Key);
+                    _TempMissingComponents.Clear();
+                }
+            }
+        }
+
         // Cheap signature for the current push-target list. XOR of owner EntityIds
         // mixed with the count; detects container swaps that leave the count unchanged.
         private long ComputePushTargetsSignature()
@@ -68,6 +97,9 @@ namespace STGTieredBuildAndRepair
                 var anyPushed = false;
                 var anyAttempted = false;
 
+                // FIX-PUSH: skip components the welder itself needs for pending weld targets.
+                ComputePushNeededComponents();
+
                 _TempInventoryItems.Clear();
                 welderInventory.GetItems(_TempInventoryItems);
                 for (int srcItemIndex = _TempInventoryItems.Count - 1; srcItemIndex >= 0; srcItemIndex--)
@@ -86,6 +118,9 @@ namespace STGTieredBuildAndRepair
                     {
                         if ((Settings.Flags & SyncBlockSettings.Settings.PushComponentImmediately) != 0)
                         {
+                            // FIX-PUSH: keep components required by pending weld targets.
+                            if (_PushNeededComponents.Contains(srcItem.Type.SubtypeId))
+                                continue;
                             anyAttempted = true;
                             anyPushed = welderInventory.PushComponents(_PossiblePushTargets, null, srcItemIndex, srcItem) || anyPushed;
                             _TryAutoPushInventoryLast = lastPush;

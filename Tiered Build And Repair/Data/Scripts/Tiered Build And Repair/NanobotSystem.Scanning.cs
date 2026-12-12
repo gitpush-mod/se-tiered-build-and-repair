@@ -1996,7 +1996,8 @@ namespace STGTieredBuildAndRepair
                     {
                         foreach (var target in State.PossibleWeldTargets)
                         {
-                            if (ignoredBlocks.Contains(target.Block) && target.Block.IsFullIntegrity)
+                            if (ignoredBlocks.Contains(target.Block) && target.Block.IsFullIntegrity
+                                && (target.Attributes & TargetBlockData.AttributeFlags.Projected) == 0)
                                 target.Ignore = true;
                         }
                     }

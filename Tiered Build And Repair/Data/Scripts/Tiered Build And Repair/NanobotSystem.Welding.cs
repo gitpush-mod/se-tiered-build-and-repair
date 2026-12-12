@@ -415,6 +415,25 @@ namespace STGTieredBuildAndRepair
                     {
                         if (!cubeGridProjected.Projector.Closed && !cubeGridProjected.Projector.CubeGrid.Closed && (target.FatBlock == null || !target.FatBlock.Closed))
                         {
+                            // FIX-BUILD: proj.Build() consumes components from the welder block
+                            // inventory, but the collected components sit in the private
+                            // _TransportInventory. Move them over so the build can consume them.
+                            var welderInvForBuild = _Welder.GetInventory(0);
+                            if (welderInvForBuild != null && !_TransportInventory.Empty())
+                            {
+                                _TempInventoryItems.Clear();
+                                _TransportInventory.GetItems(_TempInventoryItems);
+                                for (int ti = _TempInventoryItems.Count - 1; ti >= 0; ti--)
+                                {
+                                    var tItem = _TempInventoryItems[ti];
+                                    if (tItem == null) continue;
+                                    var moveableAmount = welderInvForBuild.MaxItemsAddable(tItem.Amount, tItem.Type);
+                                    if (moveableAmount > 0)
+                                        welderInvForBuild.TransferItemFrom(_TransportInventory, ti, null, true, moveableAmount, false);
+                                }
+                                _TempInventoryItems.Clear();
+                            }
+
                             tsBuild = Stopwatch.GetTimestamp();
                             var proj = cubeGridProjected.Projector as Sandbox.ModAPI.IMyProjector;
                             proj.Build(target, _Welder.OwnerId, _Welder.EntityId, Settings.WeldOptions == AutoWeldOptions.WeldFull, _Welder.SlimBlock.BuiltBy);
